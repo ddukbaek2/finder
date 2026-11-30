@@ -79,6 +79,8 @@ pub struct Gui {
     docs_at_search: u64,
     first_frame: bool,
     help_open: bool,
+    show_side: bool,
+    show_status: bool,
 }
 
 fn setup_fonts(ctx: &egui::Context) {
@@ -93,16 +95,72 @@ fn setup_fonts(ctx: &egui::Context) {
         fonts.families.get_mut(&FontFamily::Monospace).unwrap().insert(0, "consola".into());
     }
     ctx.set_fonts(fonts);
-    let mut style = (*ctx.style()).clone();
-    use egui::TextStyle::*;
-    style.text_styles.insert(Body, FontId::proportional(14.0));
-    style.text_styles.insert(Button, FontId::proportional(13.5));
-    style.text_styles.insert(Small, FontId::proportional(12.0));
-    style.text_styles.insert(Monospace, FontId::monospace(13.0));
-    style.text_styles.insert(Heading, FontId::proportional(19.0));
-    style.spacing.item_spacing = egui::vec2(6.0, 4.0);
-    style.spacing.button_padding = egui::vec2(8.0, 3.0);
-    ctx.set_style(style);
+    apply_theme(ctx);
+    ctx.all_styles_mut(|style| {
+        use egui::TextStyle::*;
+        style.text_styles.insert(Body, FontId::proportional(14.0));
+        style.text_styles.insert(Button, FontId::proportional(13.5));
+        style.text_styles.insert(Small, FontId::proportional(12.0));
+        style.text_styles.insert(Monospace, FontId::monospace(13.0));
+        style.text_styles.insert(Heading, FontId::proportional(19.0));
+        style.spacing.item_spacing = egui::vec2(8.0, 5.0);
+        style.spacing.button_padding = egui::vec2(10.0, 4.0);
+        style.spacing.interact_size.y = 24.0;
+        style.spacing.combo_width = 120.0;
+    });
+}
+
+fn apply_theme(ctx: &egui::Context) {
+    use egui::{Rounding, Stroke, Visuals};
+    fn common(v: &mut Visuals, border: Color32) {
+        v.window_rounding = Rounding::same(10.0);
+        v.menu_rounding = Rounding::same(8.0);
+        for w in [&mut v.widgets.noninteractive, &mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
+            w.rounding = Rounding::same(6.0);
+        }
+        v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, border);
+        v.widgets.inactive.bg_stroke = Stroke::new(1.0, border);
+        v.window_stroke = Stroke::new(1.0, border);
+        v.striped = true;
+    }
+    let mut d = Visuals::dark();
+    d.panel_fill = Color32::from_rgb(22, 24, 29);
+    d.window_fill = Color32::from_rgb(28, 31, 38);
+    d.extreme_bg_color = Color32::from_rgb(14, 16, 20);
+    d.faint_bg_color = Color32::from_rgb(27, 30, 37);
+    d.code_bg_color = Color32::from_rgb(16, 18, 23);
+    d.widgets.noninteractive.bg_fill = d.panel_fill;
+    d.widgets.inactive.bg_fill = Color32::from_rgb(36, 40, 49);
+    d.widgets.inactive.weak_bg_fill = Color32::from_rgb(36, 40, 49);
+    d.widgets.hovered.bg_fill = Color32::from_rgb(46, 52, 64);
+    d.widgets.hovered.weak_bg_fill = Color32::from_rgb(46, 52, 64);
+    d.widgets.hovered.bg_stroke = Stroke::new(1.0, Color32::from_rgb(86, 110, 170));
+    d.widgets.active.bg_fill = Color32::from_rgb(56, 64, 80);
+    d.widgets.active.weak_bg_fill = Color32::from_rgb(56, 64, 80);
+    d.selection.bg_fill = Color32::from_rgb(44, 76, 150);
+    d.selection.stroke = Stroke::new(1.0, Color32::from_rgb(170, 196, 255));
+    d.hyperlink_color = Color32::from_rgb(108, 157, 255);
+    common(&mut d, Color32::from_rgb(42, 47, 58));
+    let mut l = Visuals::light();
+    l.panel_fill = Color32::from_rgb(250, 251, 252);
+    l.window_fill = Color32::WHITE;
+    l.extreme_bg_color = Color32::WHITE;
+    l.faint_bg_color = Color32::from_rgb(245, 247, 250);
+    l.code_bg_color = Color32::from_rgb(245, 247, 250);
+    l.widgets.noninteractive.bg_fill = l.panel_fill;
+    l.widgets.inactive.bg_fill = Color32::from_rgb(238, 240, 244);
+    l.widgets.inactive.weak_bg_fill = Color32::from_rgb(238, 240, 244);
+    l.widgets.hovered.bg_fill = Color32::from_rgb(226, 231, 239);
+    l.widgets.hovered.weak_bg_fill = Color32::from_rgb(226, 231, 239);
+    l.widgets.hovered.bg_stroke = Stroke::new(1.0, Color32::from_rgb(140, 170, 235));
+    l.widgets.active.bg_fill = Color32::from_rgb(212, 220, 233);
+    l.widgets.active.weak_bg_fill = Color32::from_rgb(212, 220, 233);
+    l.selection.bg_fill = Color32::from_rgb(206, 222, 255);
+    l.selection.stroke = Stroke::new(1.0, Color32::from_rgb(47, 111, 236));
+    l.hyperlink_color = Color32::from_rgb(47, 111, 236);
+    common(&mut l, Color32::from_rgb(224, 228, 235));
+    ctx.set_visuals_of(egui::Theme::Dark, d);
+    ctx.set_visuals_of(egui::Theme::Light, l);
 }
 
 fn fmt_size(n: u64) -> String {
@@ -146,6 +204,11 @@ struct Colors {
     code: Color32,
     accent: Color32,
     danger: Color32,
+    card: Color32,
+    border: Color32,
+    ok: Color32,
+    warn: Color32,
+    bg: Color32,
 }
 
 fn colors(ui: &egui::Ui) -> Colors {
@@ -157,9 +220,14 @@ fn colors(ui: &egui::Ui) -> Colors {
             xmark: Color32::from_rgb(31, 90, 53),
             text: v.text_color(),
             weak: v.weak_text_color(),
-            code: Color32::from_rgb(24, 26, 30),
+            code: Color32::from_rgb(16, 18, 23),
             accent: Color32::from_rgb(108, 157, 255),
             danger: Color32::from_rgb(255, 107, 107),
+            card: Color32::from_rgb(28, 31, 38),
+            border: Color32::from_rgb(42, 47, 58),
+            ok: Color32::from_rgb(74, 190, 120),
+            warn: Color32::from_rgb(240, 180, 70),
+            bg: Color32::from_rgb(17, 19, 23),
         }
     } else {
         Colors {
@@ -168,9 +236,14 @@ fn colors(ui: &egui::Ui) -> Colors {
             xmark: Color32::from_rgb(201, 240, 214),
             text: v.text_color(),
             weak: v.weak_text_color(),
-            code: Color32::from_rgb(241, 243, 246),
+            code: Color32::from_rgb(245, 247, 250),
             accent: Color32::from_rgb(47, 111, 236),
             danger: Color32::from_rgb(217, 61, 61),
+            card: Color32::WHITE,
+            border: Color32::from_rgb(224, 228, 235),
+            ok: Color32::from_rgb(36, 150, 80),
+            warn: Color32::from_rgb(200, 130, 20),
+            bg: Color32::from_rgb(242, 244, 247),
         }
     }
 }
@@ -267,6 +340,10 @@ fn open_in_explorer(path: &str, _folder: bool) -> std::io::Result<()> {
 impl Gui {
     pub fn new(cc: &eframe::CreationContext<'_>, app: Arc<App>) -> Self {
         setup_fonts(&cc.egui_ctx);
+        let (show_side, show_status) = cc
+            .storage
+            .map(|st| (eframe::get_value(st, "show_side").unwrap_or(true), eframe::get_value(st, "show_status").unwrap_or(true)))
+            .unwrap_or((true, true));
         let (tx, rx) = unbounded();
         // finder.exe 검색어  → 켜자마자 그 말로 검색
         let init_q = std::env::args().skip(1).filter(|a| !a.starts_with("--")).collect::<Vec<_>>().join(" ");
@@ -300,6 +377,8 @@ impl Gui {
             docs_at_search: 0,
             first_frame: true,
             help_open: false,
+            show_side,
+            show_status,
         }
     }
 
@@ -585,17 +664,17 @@ impl Gui {
     // ---------------- 화면 ----------------
 
     fn top_panel(&mut self, ctx: &egui::Context) {
-        egui::TopBottomPanel::top("top").show(ctx, |ui| {
-            ui.add_space(8.0);
+        let fill = ctx.style().visuals.panel_fill;
+        egui::TopBottomPanel::top("top").frame(egui::Frame::none().fill(fill).inner_margin(egui::Margin { left: 16.0, right: 16.0, top: 6.0, bottom: 10.0 })).show(ctx, |ui| {
             let mut go_now = false;
             ui.horizontal(|ui| {
                 let w = ui.available_width();
                 let r = ui.add_sized(
-                    [w, 34.0],
+                    [w, 40.0],
                     egui::TextEdit::singleline(&mut self.q)
                         .hint_text("찾을 말  예) 사과 AND (품종 OR 재배) NOT 초안   · 띄어쓰기=AND · -단어=NOT · \"붙은 문장\"")
                         .font(FontId::proportional(18.0))
-                        .margin(egui::vec2(10.0, 6.0)),
+                        .margin(egui::vec2(14.0, 8.0)),
                 );
                 if self.first_frame {
                     r.request_focus();
@@ -607,7 +686,7 @@ impl Gui {
                     go_now = true;
                 }
             });
-            ui.add_space(4.0);
+            ui.add_space(8.0);
             ui.horizontal_wrapped(|ui| {
                 let mut changed = false;
                 if ui.selectable_label(!self.mode_or, "모든 단어").clicked() {
@@ -671,96 +750,90 @@ impl Gui {
             if go_now {
                 self.search(ctx, false);
             }
-            ui.add_space(2.0);
-            self.status_line(ui, ctx);
-            ui.add_space(6.0);
         });
     }
 
-    fn status_line(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        let c = colors(ui);
+    /// 맨 아래 한 줄: 색인 상태 요약 + 영역 접기/펴기
+    fn status_bar(&mut self, ctx: &egui::Context) {
         let app = self.app.clone();
         let p = &app.progress;
         let info = p.info.lock().unwrap().clone();
         let running = p.running.load(Relaxed);
-        let num_docs = self.app.reader.searcher().num_docs();
-        let roots_empty = self.app.config.read().unwrap().roots.is_empty();
+        let paused = p.paused.load(Relaxed);
+        let num_docs = app.reader.searcher().num_docs();
+        let roots_empty = app.config.read().unwrap().roots.is_empty();
+        let (mut ti, mut ix) = (0u64, 0u64);
+        for rp in p.roots().iter() {
+            ti += rp.to_index.load(Relaxed);
+            ix += rp.indexed.load(Relaxed).min(rp.to_index.load(Relaxed));
+        }
         let mut reidx = false;
         let mut stop = false;
         let mut research = false;
-        ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(format!("색인된 파일 {}개", num(num_docs))).small().color(c.weak));
-            if info.last_ok_finished > 0 {
-                let d = info.last_duration;
-                ui.label(
-                    RichText::new(format!("· 마지막 색인 {} ({} 걸림)", fmt_date(info.last_ok_finished), if d < 60 { format!("{d}초") } else { format!("{}분", d / 60) }))
-                        .small()
-                        .color(c.weak),
-                );
-            }
-            if roots_empty {
-                ui.label(RichText::new("· 찾을 폴더가 없습니다 → 설정").small().color(c.danger));
-            }
-            if info.phase == "오류" {
-                ui.label(RichText::new(format!("· 색인 오류: {}", info.message)).small().color(c.danger));
-            }
-            if !running && ui.small_button("지금 색인 갱신").clicked() {
-                reidx = true;
-            }
-            if running && !self.q.trim().is_empty() && num_docs != self.docs_at_search {
-                if ui.link(RichText::new("· 새로 색인된 파일이 있습니다 · 다시 검색").small()).clicked() {
-                    research = true;
+        let fill = ctx.style().visuals.panel_fill;
+        egui::TopBottomPanel::bottom("statusbar").exact_height(30.0).frame(egui::Frame::none().fill(fill).inner_margin(egui::Margin::symmetric(12.0, 0.0))).show(ctx, |ui| {
+            let c = colors(ui);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if ui.selectable_label(self.show_side, "연관어").on_hover_text("오른쪽 연관어 영역 접기/펴기").clicked() {
+                    self.show_side = !self.show_side;
                 }
-            }
-        });
-        let rps = p.roots();
-        if !rps.is_empty() {
-            let green = Color32::from_rgb(60, 170, 90);
-            let title = if running { format!("색인 중 · {}", info.phase) } else { "저장공간별 상태 (마지막 색인)".to_string() };
-            egui::CollapsingHeader::new(RichText::new(title).small().strong())
-                .id_salt("rootsgrid")
-                .default_open(true)
-                .show(ui, |ui| {
-                    egui::Grid::new("roots").striped(true).num_columns(8).spacing([16.0, 3.0]).show(ui, |ui| {
-                        for h in ["저장공간", "상태", "찾은 파일", "훑은 폴더", "읽음 / 읽을 것", "진행", "못 읽음", "지운 것"] {
-                            ui.label(RichText::new(h).small().strong());
-                        }
-                        ui.end_row();
-                        for rp in &rps {
-                            let st = rp.state();
-                            let ti = rp.to_index.load(Relaxed);
-                            let ix = rp.indexed.load(Relaxed);
-                            ui.label(RichText::new(&rp.root).small().monospace());
-                            let col = if st == "완료" { green } else if st.starts_with("연결 안 됨") || st == "중지됨" { c.danger } else { c.accent };
-                            ui.label(RichText::new(&st).small().color(col));
-                            ui.label(RichText::new(num(rp.scanned.load(Relaxed))).small());
-                            let de = rp.dir_errors.load(Relaxed);
-                            ui.label(RichText::new(if de > 0 { format!("{} (못 연 폴더 {})", num(rp.dirs.load(Relaxed)), num(de)) } else { num(rp.dirs.load(Relaxed)) }).small());
-                            ui.label(RichText::new(format!("{} / {}", num(ix.min(ti)), num(ti))).small());
-                            let frac = if st == "완료" { 1.0 } else if ti > 0 { ix as f32 / ti as f32 } else { 0.0 };
-                            ui.add(egui::ProgressBar::new(frac).desired_width(150.0).desired_height(10.0).text(RichText::new(format!("{:.0}%", frac * 100.0)).small()));
-                            ui.label(RichText::new(num(rp.errors.load(Relaxed))).small());
-                            ui.label(RichText::new(num(rp.deleted.load(Relaxed))).small());
-                            ui.end_row();
-                        }
-                    });
+                if ui.selectable_label(self.show_status, "진행 상황").on_hover_text("저장공간별 진행 영역 접기/펴기").clicked() {
+                    self.show_status = !self.show_status;
+                }
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    let col = if info.phase == "오류" {
+                        c.danger
+                    } else if running && paused {
+                        c.warn
+                    } else if running {
+                        c.accent
+                    } else {
+                        c.ok
+                    };
+                    let (r, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), Sense::hover());
+                    ui.painter().circle_filled(r.center(), 4.0, col);
+                    let state = if running && paused {
+                        format!("일시중지됨 · {}", info.phase)
+                    } else if running {
+                        format!("색인 중 · {}", info.phase)
+                    } else {
+                        "쉬는 중".to_string()
+                    };
+                    ui.label(RichText::new(state).small().color(c.text));
+                    if running && ti > 0 {
+                        ui.label(RichText::new(format!("{} / {} ({:.0}%)", num(ix), num(ti), ix as f64 * 100.0 / ti as f64)).small().color(c.weak));
+                    }
+                    ui.label(RichText::new(format!("· 색인된 파일 {}개", num(num_docs))).small().color(c.weak));
+                    if !running && info.last_ok_finished > 0 {
+                        let d = info.last_duration;
+                        ui.label(
+                            RichText::new(format!("· 마지막 {} ({} 걸림)", fmt_date(info.last_ok_finished), if d < 60 { format!("{d}초") } else { format!("{}분", d / 60) }))
+                                .small()
+                                .color(c.weak),
+                        );
+                    }
+                    if roots_empty {
+                        ui.label(RichText::new("· 찾을 폴더가 없습니다 → 설정").small().color(c.danger));
+                    }
+                    if info.phase == "오류" {
+                        ui.label(RichText::new(format!("· 색인 오류: {}", info.message)).small().color(c.danger));
+                    }
                     if running {
-                        ui.horizontal(|ui| {
-                            let paused = app.progress.paused.load(Relaxed);
-                            if ui.small_button(if paused { "▶ 계속" } else { "⏸ 일시중지" }).clicked() {
-                                app.progress.paused.store(!paused, Relaxed);
-                            }
-                            if ui.small_button("■ 중지").clicked() {
-                                stop = true;
-                            }
-                            if paused {
-                                ui.label(RichText::new("일시중지됨").small().color(c.danger));
-                            }
-                            ui.add(egui::Label::new(RichText::new(info.current.clone()).small().color(c.weak)).truncate());
-                        });
+                        if ui.small_button(if paused { "▶ 계속" } else { "⏸ 일시중지" }).clicked() {
+                            p.paused.store(!paused, Relaxed);
+                        }
+                        if ui.small_button("■ 중지").clicked() {
+                            stop = true;
+                        }
+                        if !self.q.trim().is_empty() && num_docs != self.docs_at_search && ui.link(RichText::new("새로 색인된 파일 있음 · 다시 검색").small()).clicked() {
+                            research = true;
+                        }
+                    } else if ui.small_button("지금 색인 갱신").clicked() {
+                        reidx = true;
                     }
                 });
-        }
+            });
+        });
         if running {
             ctx.request_repaint_after(Duration::from_millis(300));
         }
@@ -776,11 +849,93 @@ impl Gui {
         }
     }
 
-    fn side_panel(&mut self, ctx: &egui::Context, acts: &mut Vec<Act>) {
-        egui::SidePanel::right("side").resizable(true).default_width(290.0).show(ctx, |ui| {
-            egui::ScrollArea::vertical().show(ui, |ui| {
+    /// 저장공간별 진행 표 (위 경계를 끌어 높이 조절, 접기 가능)
+    fn progress_panel(&mut self, ctx: &egui::Context) {
+        let app = self.app.clone();
+        let rps = app.progress.roots();
+        let running = app.progress.running.load(Relaxed);
+        let info = app.progress.info.lock().unwrap().clone();
+        let fill = ctx.style().visuals.panel_fill;
+        egui::TopBottomPanel::bottom("progress")
+            .resizable(true)
+            .default_height(150.0)
+            .height_range(80.0..=720.0)
+            .frame(egui::Frame::none().fill(fill).inner_margin(egui::Margin::symmetric(16.0, 8.0)))
+            .show_animated(ctx, self.show_status, |ui| {
                 let c = colors(ui);
-                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if ui.add(egui::Button::new(RichText::new("×").size(16.0).color(c.weak)).frame(false)).on_hover_text("접기 (아래 상태줄에서 다시 펼침)").clicked() {
+                            self.show_status = false;
+                        }
+                        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                            ui.label(RichText::new("저장공간별 진행").strong());
+                            if running {
+                                ui.add(egui::Label::new(RichText::new(info.current.clone()).small().color(c.weak)).truncate());
+                            }
+                        });
+                    });
+                });
+                ui.add_space(2.0);
+                if rps.is_empty() {
+                    ui.label(RichText::new("아직 색인 기록이 없습니다").small().color(c.weak));
+                    return;
+                }
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                    egui::Grid::new("roots").striped(true).num_columns(8).spacing([18.0, 6.0]).min_col_width(40.0).show(ui, |ui| {
+                        for h in ["저장공간", "상태", "찾은 파일", "훑은 폴더", "읽음 / 읽을 것", "진행", "못 읽음", "지운 것"] {
+                            ui.label(RichText::new(h).small().color(c.weak));
+                        }
+                        ui.end_row();
+                        for rp in &rps {
+                            let st = rp.state();
+                            let ti = rp.to_index.load(Relaxed);
+                            let ix = rp.indexed.load(Relaxed);
+                            ui.label(RichText::new(&rp.root).monospace());
+                            let col = if st == "완료" {
+                                c.ok
+                            } else if st.starts_with("연결 안 됨") || st == "중지됨" {
+                                c.danger
+                            } else {
+                                c.accent
+                            };
+                            ui.label(RichText::new(&st).small().color(col));
+                            ui.label(RichText::new(num(rp.scanned.load(Relaxed))).small());
+                            let de = rp.dir_errors.load(Relaxed);
+                            ui.label(RichText::new(if de > 0 { format!("{} (못 연 폴더 {})", num(rp.dirs.load(Relaxed)), num(de)) } else { num(rp.dirs.load(Relaxed)) }).small());
+                            ui.label(RichText::new(format!("{} / {}", num(ix.min(ti)), num(ti))).small());
+                            let frac = if st == "완료" { 1.0 } else if ti > 0 { ix as f32 / ti as f32 } else { 0.0 };
+                            ui.add(egui::ProgressBar::new(frac).desired_width(170.0).desired_height(12.0).rounding(6.0).fill(col).text(RichText::new(format!("{:.0}%", frac * 100.0)).small()));
+                            ui.label(RichText::new(num(rp.errors.load(Relaxed))).small());
+                            ui.label(RichText::new(num(rp.deleted.load(Relaxed))).small());
+                            ui.end_row();
+                        }
+                    });
+                });
+            });
+    }
+
+    fn side_panel(&mut self, ctx: &egui::Context, acts: &mut Vec<Act>) {
+        let fill = ctx.style().visuals.panel_fill;
+        egui::SidePanel::right("side")
+            .resizable(true)
+            .default_width(300.0)
+            .width_range(200.0..=640.0)
+            .frame(egui::Frame::none().fill(fill).inner_margin(egui::Margin::symmetric(14.0, 10.0)))
+            .show_animated(ctx, self.show_side, |ui| {
+                let c = colors(ui);
+                ui.horizontal(|ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if ui.add(egui::Button::new(RichText::new("×").size(16.0).color(c.weak)).frame(false)).on_hover_text("접기 (아래 상태줄에서 다시 펼침)").clicked() {
+                            self.show_side = false;
+                        }
+                        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                            ui.label(RichText::new("연관어").size(15.0).strong());
+                        });
+                    });
+                });
+                ui.add_space(6.0);
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 if !self.extras.is_empty() {
                     ui.label(RichText::new("함께 표시하는 키워드").strong());
                     ui.horizontal_wrapped(|ui| {
@@ -797,7 +952,7 @@ impl Gui {
                     ui.horizontal_wrapped(|ui| {
                         for (w, df) in list {
                             let on = extras.contains(w);
-                            let mut b = egui::Button::new(RichText::new(format!("{w} {df}"))).rounding(10.0);
+                            let mut b = egui::Button::new(RichText::new(format!("{w}  {df}"))).rounding(12.0);
                             if on {
                                 b = b.fill(c.xmark);
                             }
@@ -837,12 +992,13 @@ impl Gui {
                         ui.label(RichText::new("검색하면 나옵니다").small().color(c.weak));
                     }
                 }
+                });
             });
-        });
     }
 
     fn central(&mut self, ctx: &egui::Context, acts: &mut Vec<Act>) {
-        egui::CentralPanel::default().show(ctx, |ui| {
+        let bg = if ctx.style().visuals.dark_mode { Color32::from_rgb(17, 19, 23) } else { Color32::from_rgb(242, 244, 247) };
+        egui::CentralPanel::default().frame(egui::Frame::none().fill(bg).inner_margin(egui::Margin { left: 16.0, right: 12.0, top: 10.0, bottom: 4.0 })).show(ctx, |ui| {
             let c = colors(ui);
             let mut more = false;
             let mut csv = false;
@@ -874,19 +1030,22 @@ impl Gui {
                 } else if let Some(t) = self.took {
                     s.push_str(&format!(" · {}", if t < 1000 { format!("{t}ms") } else { format!("{:.2}초", t as f64 / 1000.0) }));
                 }
-                ui.label(RichText::new(s).strong());
-                if self.total > 0 {
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.label(RichText::new(s).size(15.0).strong());
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if !self.show_side && ui.button("연관어 펼치기").on_hover_text("연관어 영역 펼치기").clicked() {
+                        self.show_side = true;
+                    }
+                    if self.total > 0 {
                         if ui.button("경로 모두 복사").clicked() {
                             copy_all = true;
                         }
                         if ui.button("목록 CSV로 저장").clicked() {
                             csv = true;
                         }
-                    });
-                }
+                    }
+                });
             });
-            ui.add_space(4.0);
+            ui.add_space(6.0);
             if !self.loading && self.total == 0 {
                 ui.add_space(40.0);
                 ui.vertical_centered(|ui| ui.label(RichText::new("찾는 말이 들어간 파일이 없습니다").color(c.weak)));
@@ -895,7 +1054,7 @@ impl Gui {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 for (i, v) in self.results.iter().enumerate() {
                     card(ui, i, v, &kws, &c, acts);
-                    ui.add_space(6.0);
+                    ui.add_space(8.0);
                 }
                 if !self.loading && self.results.len() < self.total {
                     ui.vertical_centered(|ui| {
@@ -952,7 +1111,7 @@ impl Gui {
     fn title_bar(&mut self, ctx: &egui::Context) {
         let mut act_csv = false;
         let mut act_copy = false;
-        egui::TopBottomPanel::top("title").exact_height(36.0).frame(egui::Frame::none().fill(ctx.style().visuals.window_fill).inner_margin(egui::Margin::symmetric(10.0, 0.0))).show(ctx, |ui| {
+        egui::TopBottomPanel::top("title").exact_height(36.0).frame(egui::Frame::none().fill(ctx.style().visuals.panel_fill).inner_margin(egui::Margin::symmetric(10.0, 0.0))).show(ctx, |ui| {
             let c = colors(ui);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let wb = |ui: &mut egui::Ui, t: &str, danger: bool| -> bool {
@@ -1021,6 +1180,10 @@ impl Gui {
                     if ui.add(egui::Button::new("설정").frame(false)).clicked() {
                         self.open_settings();
                     }
+                    ui.menu_button("보기", |ui| {
+                        ui.checkbox(&mut self.show_side, "연관어 영역 (오른쪽)");
+                        ui.checkbox(&mut self.show_status, "저장공간별 진행 영역 (아래)");
+                    });
                     ui.menu_button("도움말", |ui| {
                         if ui.button("검색식 도움말").clicked() {
                             self.help_open = true;
@@ -1205,14 +1368,14 @@ impl Gui {
 }
 
 fn badge(ui: &mut egui::Ui, s: &str, c: &Colors) {
-    egui::Frame::none().fill(c.code).rounding(4.0).inner_margin(egui::vec2(5.0, 0.0)).show(ui, |ui| {
+    egui::Frame::none().fill(c.code).stroke(egui::Stroke::new(1.0, c.border)).rounding(9.0).inner_margin(egui::Margin::symmetric(7.0, 1.0)).show(ui, |ui| {
         ui.label(RichText::new(s).small().color(c.weak));
     });
 }
 
 fn card(ui: &mut egui::Ui, i: usize, v: &HitView, kws: &[(String, bool)], c: &Colors, acts: &mut Vec<Act>) {
     let h = &v.hit;
-    egui::Frame::group(ui.style()).rounding(8.0).inner_margin(egui::vec2(12.0, 8.0)).show(ui, |ui| {
+    egui::Frame::none().fill(c.card).stroke(egui::Stroke::new(1.0, c.border)).rounding(10.0).inner_margin(egui::Margin::symmetric(16.0, 12.0)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -1231,7 +1394,7 @@ fn card(ui: &mut egui::Ui, i: usize, v: &HitView, kws: &[(String, bool)], c: &Co
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     let mut job = LayoutJob::default();
                     let main_kws: Vec<(String, bool)> = kws.iter().filter(|k| !k.1).cloned().collect();
-                    append_hl(&mut job, &h.name, &main_kws, &FontId::proportional(15.5), c, c.text);
+                    append_hl(&mut job, &h.name, &main_kws, &FontId::proportional(16.5), c, c.text);
                     if ui.add(egui::Label::new(job).sense(Sense::click()).truncate()).on_hover_text("파일 열기").clicked() {
                         acts.push(Act::Open(h.path.clone()));
                     }
@@ -1284,7 +1447,7 @@ fn card(ui: &mut egui::Ui, i: usize, v: &HitView, kws: &[(String, bool)], c: &Co
                     ui.add(egui::Label::new(job).wrap());
                 }
             };
-            egui::Frame::none().fill(c.code).rounding(6.0).inner_margin(egui::vec2(6.0, 4.0)).show(ui, |ui| {
+            egui::Frame::none().fill(c.code).rounding(8.0).inner_margin(egui::Margin::symmetric(10.0, 6.0)).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 if v.all.is_some() {
                     egui::ScrollArea::vertical().id_salt(("all", i)).max_height(420.0).show(ui, draw);
@@ -1304,6 +1467,11 @@ fn card(ui: &mut egui::Ui, i: usize, v: &HitView, kws: &[(String, bool)], c: &Co
 }
 
 impl eframe::App for Gui {
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        eframe::set_value(storage, "show_side", &self.show_side);
+        eframe::set_value(storage, "show_status", &self.show_status);
+    }
+
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.drain(ctx);
         if let Some(t) = self.dirty_at {
@@ -1322,6 +1490,8 @@ impl eframe::App for Gui {
         self.edge_resize(ctx);
         self.title_bar(ctx);
         self.top_panel(ctx);
+        self.status_bar(ctx);
+        self.progress_panel(ctx);
         self.side_panel(ctx, &mut acts);
         self.central(ctx, &mut acts);
         self.dialogs(ctx);

@@ -17,7 +17,7 @@ path = "src/bin/finder-cli.rs"
 
 [dependencies]
 tantivy = "0.22"
-eframe = "0.29"
+eframe = { version = "0.29", features = ["persistence"] }
 rfd = "0.15"
 chrono = "0.4"
 serde = { version = "1", features = ["derive"] }
