@@ -1,0 +1,38 @@
+[package]
+name = "finder"
+version = "0.2.0"
+edition = "2021"
+
+[lib]
+name = "finder_core"
+path = "src/lib.rs"
+
+[[bin]]
+name = "finder"
+path = "src/main.rs"
+
+[[bin]]
+name = "finder-cli"
+path = "src/bin/finder-cli.rs"
+
+[dependencies]
+tantivy = "0.22"
+eframe = "0.29"
+rfd = "0.15"
+chrono = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rayon = "1"
+crossbeam-channel = "0.5"
+encoding_rs = "0.8"
+chardetng = "0.1"
+anyhow = "1"
+trash = "5"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
