@@ -85,12 +85,26 @@ pub struct Gui {
 
 fn setup_fonts(ctx: &egui::Context) {
     let mut fonts = egui::FontDefinitions::default();
-    if let Ok(b) = std::fs::read("C:\\Windows\\Fonts\\malgun.ttf") {
+    // 한글 글꼴: OS 마다 있는 것 중 처음 찾은 것
+    const UI_FONTS: &[&str] = &[
+        "C:\\Windows\\Fonts\\malgun.ttf",
+        "/System/Library/Fonts/AppleSDGothicNeo.ttc",
+        "/System/Library/Fonts/Supplemental/AppleGothic.ttf",
+        "/usr/share/fonts/truetype/nanum/NanumGothic.ttf",
+        "/usr/share/fonts/nanum/NanumGothic.ttf",
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+    ];
+    const MONO_FONTS: &[&str] = &["C:\\Windows\\Fonts\\consola.ttf", "/System/Library/Fonts/Menlo.ttc", "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf", "/usr/share/fonts/dejavu/DejaVuSansMono.ttf"];
+    let first = |list: &[&str]| list.iter().find_map(|p| std::fs::read(p).ok());
+    if let Some(b) = first(UI_FONTS) {
         fonts.font_data.insert("malgun".into(), egui::FontData::from_owned(b));
         fonts.families.get_mut(&FontFamily::Proportional).unwrap().insert(0, "malgun".into());
         fonts.families.get_mut(&FontFamily::Monospace).unwrap().push("malgun".into());
     }
-    if let Ok(b) = std::fs::read("C:\\Windows\\Fonts\\consola.ttf") {
+    if let Some(b) = first(MONO_FONTS) {
         fonts.font_data.insert("consola".into(), egui::FontData::from_owned(b));
         fonts.families.get_mut(&FontFamily::Monospace).unwrap().insert(0, "consola".into());
     }
@@ -301,6 +315,10 @@ fn line_list(ls: &[usize]) -> String {
 }
 
 /// 관리자 권한으로 다시 켜고 지금 창은 닫는다 (UAC 확인 창이 뜸)
+#[cfg(not(windows))]
+fn relaunch_as_admin() {}
+
+#[cfg(windows)]
 fn relaunch_as_admin() {
     let Ok(exe) = std::env::current_exe() else { return };
     let mut c = std::process::Command::new("powershell");
@@ -332,9 +350,40 @@ fn open_in_explorer(path: &str, folder: bool) -> std::io::Result<()> {
     }
     c.spawn().map(|_| ())
 }
-#[cfg(not(windows))]
-fn open_in_explorer(path: &str, _folder: bool) -> std::io::Result<()> {
-    std::process::Command::new("xdg-open").arg(path).spawn().map(|_| ())
+#[cfg(target_os = "macos")]
+fn open_in_explorer(path: &str, folder: bool) -> std::io::Result<()> {
+    let mut c = std::process::Command::new("open");
+    if folder {
+        c.arg("-R");
+    }
+    c.arg(path).spawn().map(|_| ())
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn open_in_explorer(path: &str, folder: bool) -> std::io::Result<()> {
+    use std::process::Command;
+    if folder {
+        // 파일 관리자에서 그 파일 선택 (freedesktop FileManager1). 안 되면 폴더만 연다
+        let mut uri = String::from("file://");
+        for b in path.bytes() {
+            if b.is_ascii_alphanumeric() || b"/-_.~".contains(&b) {
+                uri.push(b as char);
+            } else {
+                uri.push_str(&format!("%{b:02X}"));
+            }
+        }
+        let ok = Command::new("dbus-send")
+            .args(["--session", "--dest=org.freedesktop.FileManager1", "--type=method_call", "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1.ShowItems", &format!("array:string:{uri}"), "string:"])
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        if ok {
+            return Ok(());
+        }
+        let dir = std::path::Path::new(path).parent().map(|p| p.to_path_buf()).unwrap_or_default();
+        return Command::new("xdg-open").arg(dir).spawn().map(|_| ());
+    }
+    Command::new("xdg-open").arg(path).spawn().map(|_| ())
 }
 
 impl Gui {
@@ -597,7 +646,7 @@ impl Gui {
             let q = |s: &str| format!("\"{}\"", s.replace('"', "\"\""));
             let mut csv = String::from("\u{feff}경로,파일 이름,폴더,크기(바이트),만든 날,고친 날,인코딩\r\n");
             for (path, size, c, m, enc) in &items {
-                let (dir, name) = path.rsplit_once('\\').unwrap_or(("", path));
+                let (dir, name) = path.rsplit_once(std::path::MAIN_SEPARATOR).unwrap_or(("", path));
                 csv.push_str(&format!("{},{},{},{},{},{},{}\r\n", q(path), q(name), q(dir), size, fmt_date(*c), fmt_date(*m), q(enc)));
             }
             let msg = match std::fs::write(&file, csv) {
@@ -1172,7 +1221,7 @@ impl Gui {
                             ui.close_menu();
                         }
                         ui.separator();
-                        if ui.button("관리자 권한으로 다시 실행").on_hover_text("권한이 없어 못 연 폴더까지 읽습니다").clicked() {
+                        if cfg!(windows) && ui.button("관리자 권한으로 다시 실행").on_hover_text("권한이 없어 못 연 폴더까지 읽습니다").clicked() {
                             relaunch_as_admin();
                             ui.close_menu();
                         }
@@ -1242,7 +1291,13 @@ impl Gui {
             let mut action: Option<u8> = None; // 1=저장, 2=저장+색인, 3=전체 다시
             egui::Window::new("설정").collapsible(false).resizable(true).default_width(680.0).anchor(Align2::CENTER_TOP, [0.0, 40.0]).show(ctx, |ui| {
                 let f = self.settings.as_mut().unwrap();
-                ui.label("찾을 폴더 (한 줄에 하나 · 드라이브는 D:\\ , 나스는 \\\\나스이름\\공유폴더)");
+                ui.label(if cfg!(windows) {
+                    "찾을 폴더 (한 줄에 하나 · 드라이브는 D:\\ , 나스는 \\\\나스이름 또는 \\\\나스이름\\공유폴더)"
+                } else if cfg!(target_os = "macos") {
+                    "찾을 폴더 (한 줄에 하나 · 예: ~/Documents , 나스는 연결한 곳 /Volumes/공유폴더)"
+                } else {
+                    "찾을 폴더 (한 줄에 하나 · 예: ~/문서 , 나스는 마운트한 곳 /mnt/nas)"
+                });
                 ui.add(egui::TextEdit::multiline(&mut f.roots).desired_rows(4).desired_width(f32::INFINITY).font(egui::TextStyle::Monospace));
                 if ui.button("폴더 고르기…").clicked() {
                     if let Some(dir) = rfd::FileDialog::new().pick_folder() {

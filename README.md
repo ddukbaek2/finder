@@ -2,12 +2,24 @@
 
 하드와 나스에 흩어진 `.txt` 파일을 미리 색인해 두고, 한글 검색어로 바로 찾아 목록으로 보여 주는 내 PC 전용 도구입니다.
 
+**Windows · Linux · macOS** 를 지원합니다. [릴리스](https://github.com/ddukbaek2/finder/releases)에서 OS 에 맞는 파일을 받습니다.
+
+| OS | 파일 | 들어 있는 것 |
+|---|---|---|
+| Windows | `finder-windows-x64.zip` | `finder.exe`, `finder-cli.exe` |
+| Linux | `finder-linux-x64.tar.gz` | `finder`, `finder-cli` |
+| macOS (Apple 칩) | `finder-macos-arm64.tar.gz` | `finder`, `finder-cli` |
+| macOS (Intel) | `finder-macos-x64.tar.gz` | `finder`, `finder-cli` |
+
+리눅스/맥에서는 아래 설명의 `finder.exe` 를 `finder`, `finder-cli.exe` 를 `finder-cli` 로 읽으면 됩니다. 맥에서 처음 열 때 "확인되지 않은 개발자" 경고가 나오면 `xattr -d com.apple.quarantine finder finder-cli` 를 한 번 실행합니다.
+
 ## 실행
 
 `finder.exe` 를 더블클릭하면 finder 창이 열립니다(Rust 네이티브 GUI, egui). 켤 때마다 바뀐 파일만 골라 색인을 갱신합니다. `finder.exe 사과` 처럼 실행하면 켜자마자 그 말로 검색합니다.
 
 - 설정 파일: `config.json` (화면의 **설정**에서 고쳐도 됩니다)
 - 색인 저장 위치: `data\` (지워도 됩니다. 지우면 처음부터 다시 색인합니다)
+- exe 옆에 쓸 수 없는 곳(예: `/usr/local/bin`)에 두면 설정과 색인은 `~/.finder` (Windows 는 `%APPDATA%\finder`)에 둡니다.
 
 ## 찾을 폴더 넣기
 
@@ -19,7 +31,9 @@ C:\Users\내이름\Documents
 \\NAS이름\공유폴더
 ```
 
-나스는 `\\이름\공유폴더` 형식(UNC 경로)으로 넣으면 됩니다. 드라이브 문자로 연결해 둔 경우에는 `Z:\` 처럼 넣어도 됩니다.
+리눅스/맥은 `~/문서`, `/mnt/nas`, `/Volumes/공유폴더` 처럼 넣습니다. 나스는 먼저 마운트(맥은 Finder 에서 서버에 연결)해 둡니다.
+
+Windows 의 나스는 `\\이름\공유폴더` 형식(UNC 경로)으로 넣으면 됩니다. `\\이름` 만 넣으면 그 안의 공유폴더를 전부 찾습니다. 드라이브 문자로 연결해 둔 경우에는 `Z:\` 처럼 넣어도 됩니다.
 색인할 때 나스가 꺼져 있으면, 그 아래에 이미 만들어 둔 색인은 지우지 않고 그대로 둡니다.
 
 ## 검색 방법
@@ -62,8 +76,14 @@ finder-cli.exe --help
 
 ```
 cargo build --release
-copy target\release\finder.exe .
-copy target\release\finder-cli.exe .
 ```
+
+결과는 `target/release/` 의 `finder`(.exe), `finder-cli`(.exe) 입니다. 리눅스는 화면 라이브러리가 필요합니다.
+
+```
+sudo apt-get install -y libxkbcommon-dev libwayland-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev
+```
+
+`v*` 태그를 올리면 GitHub Actions(`.github/workflows/build.yml`)가 세 OS 를 빌드해 릴리스에 붙입니다.
 
 Rust + tantivy(검색 엔진) + egui/eframe(네이티브 화면). 브라우저나 웹 서버는 쓰지 않습니다.

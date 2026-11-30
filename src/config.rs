@@ -43,14 +43,7 @@ impl Default for Config {
         Config {
             roots: vec![],
             extensions: vec!["txt".into()],
-            excludes: vec![
-                "$Recycle.Bin".into(),
-                "System Volume Information".into(),
-                "C:\\Windows".into(),
-                "#recycle".into(),
-                "@eaDir".into(),
-                "@Recycle".into(),
-            ],
+            excludes: default_excludes(),
             max_file_mb: 20,
             port: 7777,
             auto_rescan_minutes: 0,
@@ -110,6 +103,34 @@ impl Config {
     }
 }
 
+/// OS 마다 기본으로 빼는 폴더 (이름만 쓰면 어디서든, 경로로 쓰면 그 아래 전부)
+pub fn default_excludes() -> Vec<String> {
+    let mut v: Vec<&str> = vec!["#recycle", "@eaDir", "@Recycle", ".Trash", ".Trashes"];
+    if cfg!(windows) {
+        v.extend(["$Recycle.Bin", "System Volume Information", "C:\\Windows"]);
+    } else if cfg!(target_os = "macos") {
+        v.extend([".Spotlight-V100", ".fseventsd", "/System", "/private/var", "/Library/Caches", "/dev", "/Volumes/Recovery"]);
+    } else {
+        v.extend(["/proc", "/sys", "/dev", "/run/lock", "/snap", "/var/lib/docker", "/var/cache", "lost+found"]);
+    }
+    v.into_iter().map(String::from).collect()
+}
+
+#[cfg(not(windows))]
+pub fn normalize_root(r: &str) -> String {
+    let mut s = r.trim().trim_matches('"').to_string();
+    if let Some(rest) = s.strip_prefix("~/") {
+        if let Some(h) = std::env::var_os("HOME") {
+            s = format!("{}/{}", h.to_string_lossy().trim_end_matches('/'), rest);
+        }
+    }
+    while s.len() > 1 && s.ends_with('/') {
+        s.pop();
+    }
+    s
+}
+
+#[cfg(windows)]
 pub fn normalize_root(r: &str) -> String {
     let mut s = r.trim().trim_matches('"').replace('/', "\\");
     if s.len() == 2 && s.ends_with(':') {

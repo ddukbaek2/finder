@@ -99,7 +99,17 @@ fn base_dir() -> PathBuf {
     if base.ends_with("target/release") || base.ends_with("target/debug") {
         base = base.parent().and_then(|p| p.parent()).map(|p| p.to_path_buf()).unwrap_or(base);
     }
-    base
+    // exe 옆에 쓸 수 없으면(/usr/local/bin, /Applications 등) 사용자 폴더 아래에 둔다
+    if base.join("data").is_dir() || base.join("config.json").is_file() {
+        return base;
+    }
+    let probe = base.join(".finder-write-test");
+    if std::fs::write(&probe, b"").is_ok() {
+        let _ = std::fs::remove_file(&probe);
+        return base;
+    }
+    let home = std::env::var_os(if cfg!(windows) { "APPDATA" } else { "HOME" }).map(PathBuf::from).unwrap_or(base);
+    home.join(if cfg!(windows) { "finder" } else { ".finder" })
 }
 
 fn fail(msg: &str) {

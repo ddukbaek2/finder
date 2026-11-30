@@ -173,9 +173,13 @@ impl Excludes {
         let mut names = HashSet::new();
         let mut prefixes = Vec::new();
         for e in list {
-            let l = e.trim().to_lowercase().replace('/', "\\");
-            if l.contains('\\') || l.contains(':') {
-                prefixes.push(l.trim_end_matches('\\').to_string());
+            let l = e.trim().to_lowercase();
+            let l = if cfg!(windows) { l.replace('/', "\\") } else { l };
+            if l.contains(SEP) || (cfg!(windows) && l.contains(':')) {
+                let x = l.trim_end_matches(SEP).to_string();
+                if !x.is_empty() {
+                    prefixes.push(x);
+                }
             } else {
                 names.insert(l);
             }
@@ -189,7 +193,7 @@ impl Excludes {
         }
         if !self.prefixes.is_empty() {
             let p = path.to_string_lossy().to_lowercase();
-            return self.prefixes.iter().any(|x| p == *x || (p.starts_with(x.as_str()) && p[x.len()..].starts_with('\\')));
+            return self.prefixes.iter().any(|x| p == *x || (p.starts_with(x.as_str()) && p[x.len()..].starts_with(SEP)));
         }
         false
     }
@@ -406,7 +410,7 @@ fn under_failed(path_lower: &str, failed: &HashSet<String>) -> bool {
         return false;
     }
     let mut end = path_lower.len();
-    while let Some(i) = path_lower[..end].rfind('\\') {
+    while let Some(i) = path_lower[..end].rfind(SEP) {
         if failed.contains(&path_lower[..i]) {
             return true;
         }
@@ -417,7 +421,18 @@ fn under_failed(path_lower: &str, failed: &HashSet<String>) -> bool {
 
 /// "\\서버" 처럼 공유폴더 없이 서버만 쓴 경우
 fn is_server_only(r: &str) -> bool {
-    r.starts_with("\\\\") && !r[2..].trim_end_matches('\\').contains('\\')
+    cfg!(windows) && r.starts_with("\\\\") && !r[2..].trim_end_matches('\\').contains('\\')
+}
+
+const SEP: char = std::path::MAIN_SEPARATOR;
+
+/// 나스처럼 느린 저장공간인가 (작업자를 더 많이 둔다)
+fn is_network(r: &str) -> bool {
+    if cfg!(windows) {
+        r.starts_with("\\\\")
+    } else {
+        ["/mnt/", "/media/", "/Volumes/", "/net/", "/run/user/", "/smb/", "/nfs/"].iter().any(|p| r.starts_with(p))
+    }
 }
 
 /// net view \\서버 로 공유폴더 목록 (관리용 $ 공유 제외)
@@ -475,10 +490,10 @@ pub fn expand_roots(roots: &[String]) -> (Vec<String>, Vec<String>) {
 
 fn root_prefix(r: &str) -> String {
     let l = r.to_lowercase();
-    if l.ends_with('\\') {
+    if l.ends_with(SEP) {
         l
     } else {
-        l + "\\"
+        format!("{l}{SEP}")
     }
 }
 
@@ -655,14 +670,14 @@ fn index_root_full(app: &App, ri: usize, rp: &RootProg, manifest: &Mutex<Manifes
     rp.started.store(now_secs(), Relaxed);
     rp.set("연결 확인 중");
     if fs::read_dir(&root).is_err() {
-        rp.set(if root.starts_with("\\\\") { "연결 안 됨 (로그인 필요 또는 꺼짐)" } else { "연결 안 됨" });
+        rp.set(if is_network(&root) { "연결 안 됨 (로그인/마운트 필요 또는 꺼짐)" } else { "연결 안 됨" });
         rp.finished.store(now_secs(), Relaxed);
         return;
     }
     rp.set("폴더 훑는 중");
     // 저장공간마다 따로 작업자를 둔다 (느린 나스가 로컬 하드를 붙잡지 않게)
     let cores = cfg.cores_used();
-    let threads = if root.starts_with("\\\\") { (cores * 2).max(16) } else { (cores * 2).max(2) };
+    let threads = if is_network(&root) { (cores * 2).max(16) } else { (cores * 2).max(2) };
     let pool = match rayon::ThreadPoolBuilder::new().num_threads(threads).build() {
         Ok(p) => p,
         Err(_) => {

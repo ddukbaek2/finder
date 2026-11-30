@@ -2,7 +2,7 @@
 
 `finder-cli.exe` 는 finder 의 콘솔 전용 실행 파일입니다. 창 없이 검색하고 결과만 내보내기 때문에, 다른 Claude 세션이나 스크립트가 **API 부르듯이** 쓸 수 있습니다.
 
-- 위치: `finder.exe` 와 같은 폴더 (예: `D:\Github\finder\finder-cli.exe`)
+- 위치: `finder.exe` 와 같은 폴더 (예: `D:\Github\finder\finder-cli.exe`). 리눅스/맥은 확장자 없이 `finder-cli`
 - `finder.exe` 는 창 프로그램이라 PowerShell/cmd 가 결과를 기다리지 않습니다. **도구로는 반드시 `finder-cli.exe` 를 씁니다.**
 - 한 번 부르는 데 약 1초(색인 열기)가 걸리고, 검색 자체는 수 ms 입니다.
 - 켜져 있는 finder 창과 같이 써도 됩니다. 검색은 읽기 전용으로 색인을 엽니다.

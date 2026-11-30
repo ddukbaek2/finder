@@ -1,0 +1,65 @@
+name: build
+
+# dev/release 에 올리면 세 OS 에서 빌드만 확인하고,
+# v* 태그를 올리면 빌드한 것을 GitHub 릴리스에 붙인다.
+on:
+  push:
+    branches: [dev, release]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, name: windows-x64 }
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, name: linux-x64 }
+          - { os: macos-14, target: aarch64-apple-darwin, name: macos-arm64 }
+          - { os: macos-14, target: x86_64-apple-darwin, name: macos-x64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - name: 리눅스 화면 라이브러리
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev
+      - name: 시험
+        if: matrix.name != 'macos-x64'
+        run: cargo test --release --lib --target ${{ matrix.target }}
+      - name: 빌드
+        run: cargo build --release --target ${{ matrix.target }}
+      - name: 묶기
+        shell: bash
+        run: |
+          d=target/${{ matrix.target }}/release
+          mkdir dist
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            cp $d/finder.exe $d/finder-cli.exe dist/
+            (cd dist && 7z a ../finder-${{ matrix.name }}.zip . > /dev/null)
+          else
+            cp $d/finder $d/finder-cli dist/
+            tar -czf finder-${{ matrix.name }}.tar.gz -C dist .
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: finder-${{ matrix.name }}
+          path: finder-${{ matrix.name }}.*
+      - name: 릴리스에 붙이기
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "finder ${GITHUB_REF_NAME#v}" --generate-notes || true
+          gh release upload "$GITHUB_REF_NAME" finder-${{ matrix.name }}.* --clobber
