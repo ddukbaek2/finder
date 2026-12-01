@@ -8,8 +8,8 @@
 |---|---|---|
 | Windows | `finder-windows-x64.zip` | `finder.exe`, `finder-cli.exe` |
 | Linux | `finder-linux-x64.tar.gz` | `finder`, `finder-cli` |
-| macOS (Apple 칩) | `finder-macos-arm64.tar.gz` | `finder`, `finder-cli` |
-| macOS (Intel) | `finder-macos-x64.tar.gz` | `finder`, `finder-cli` |
+| macOS (실리콘, M1~) | `finder-macos-apple-silicon.tar.gz` | `finder`, `finder-cli` |
+| macOS (인텔) | `finder-macos-intel.tar.gz` | `finder`, `finder-cli` |
 
 리눅스/맥에서는 아래 설명의 `finder.exe` 를 `finder`, `finder-cli.exe` 를 `finder-cli` 로 읽으면 됩니다. 맥에서 처음 열 때 "확인되지 않은 개발자" 경고가 나오면 `xattr -d com.apple.quarantine finder finder-cli` 를 한 번 실행합니다.
 

@@ -61,7 +61,7 @@ finder-cli.exe --help
 - 공개 저장소다. 개인 경로, 나스 이름, 사용자 파일 내용, 실제 검색어를 코드/문서/예제에 넣지 않는다. 예제는 `사과`, `과수원` 같은 일반 단어로 쓴다.
 - `config.json`, `data/`, `*.exe`, `target/` 은 올리지 않는다(.gitignore).
 - 브랜치: `dev` 에서 작업하고 커밋한다. 쓸 만해지면 `release` 로 합친다(`release` 가 기본 브랜치).
-- 릴리스: `Cargo.toml` 의 version 을 올리고 `release` 에 합친 뒤 `git tag vX.Y.Z && git push origin vX.Y.Z`. CI 가 Windows/Linux/macOS(arm64, x64) 빌드를 GitHub 릴리스에 붙인다.
+- 릴리스: `Cargo.toml` 의 version 을 올리고 `release` 에 합친 뒤 `git tag vX.Y.Z && git push origin vX.Y.Z`. CI 가 Windows/Linux/macOS(실리콘, 인텔 따로) 빌드를 GitHub 릴리스에 붙인다.
 
 ## 빌드와 시험
 
